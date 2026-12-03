@@ -1,5 +1,6 @@
 import numpy as np
 from collections import Counter
+from sklearn.base import BaseEstimator, ClassifierMixin
 
 
 def find_best_split(feature_vector, target_vector):
@@ -64,7 +65,7 @@ def find_best_split(feature_vector, target_vector):
     return thresholds, ginis, threshold_best, gini_best
 
 
-class DecisionTree:
+class DecisionTree(BaseEstimator, ClassifierMixin):
     def __init__(self, feature_types, max_depth=None, min_samples_split=None, min_samples_leaf=None):
         if np.any(list(map(lambda x: x != "real" and x != "categorical", feature_types))):
             raise ValueError("There is unknown feature type")
@@ -190,6 +191,8 @@ class DecisionTree:
         return self._predict_node(x, node["right_child"])
 
     def fit(self, X, y):
+        self._tree = {}
+        self.classes_ = np.unique(np.asarray(y))
         self._fit_node(X, y, self._tree)
 
     def predict(self, X):

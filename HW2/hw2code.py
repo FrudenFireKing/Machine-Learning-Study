@@ -25,9 +25,43 @@ def find_best_split(feature_vector, target_vector):
     :return threshold_best: оптимальный порог (число)
     :return gini_best: оптимальное значение критерия Джини (число)
     """
-    # ╰( ͡° ͜ʖ ͡° )つ──☆*:・ﾟ
+    values = np.asarray(feature_vector, dtype=np.float64)
+    labels = np.asarray(target_vector, dtype=np.float64)
+    
+    distinct_values, group_ids = np.unique(values, return_inverse=True)
+    group_totals = np.bincount(group_ids)
+    group_ones = np.bincount(group_ids, weights=labels)
+    
+    # допустимые пороги
+    midpoints = (distinct_values[:-1] + distinct_values[1:]) / 2.0
+    if midpoints.size == 0:
+        return np.array([]), np.array([]), None, None
+    
+    is_repeated = group_totals[1:] >= 2
+    thresholds = np.insert(midpoints, np.flatnonzero(is_repeated) + 1, distinct_values[1:][is_repeated])
+    
+    # левое поддерево
+    n_objects = values.shape[0]
+    n_ones_total = float(group_ones.sum())
 
-    pass
+    left_sizes = np.cumsum(group_totals)[:-1].astype(np.float64)
+    left_ones = np.cumsum(group_ones)[:-1]   
+    
+    # критерий Джини
+    share_left = left_ones / left_sizes
+    share_right = (n_ones_total - left_ones) / (n_objects - left_sizes)
+    impurity_left = 2.0 * share_left * (1.0 - share_left)
+    impurity_right = 2.0 * share_right * (1.0 - share_right)
+    
+    weighted_impurity = (left_sizes * impurity_left + (n_objects - left_sizes) * impurity_right) / n_objects
+    midpoint_ginis = -weighted_impurity
+    ginis = np.insert(midpoint_ginis, np.flatnonzero(is_repeated) + 1, midpoint_ginis[is_repeated])
+    
+    best_position = int(np.flatnonzero(ginis >= ginis.max() - 1e-12)[0])
+    threshold_best = float(thresholds[best_position])
+    gini_best = float(ginis[best_position])
+    
+    return thresholds, ginis, threshold_best, gini_best
 
 
 class DecisionTree:

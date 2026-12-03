@@ -74,11 +74,39 @@ class DecisionTree:
         self._max_depth = max_depth
         self._min_samples_split = min_samples_split
         self._min_samples_leaf = min_samples_leaf
+    
+    def get_params(self, deep=True):
+            return {
+            "feature_types": self._feature_types,
+            "max_depth": self._max_depth,
+            "min_samples_split": self._min_samples_split,
+            "min_samples_leaf": self._min_samples_leaf,
+        }
+    
+    def set_params(self, **params):
+        known = {"feature_types", "max_depth", "min_samples_split", "min_samples_leaf"}
+        for key, value in params.items():
+            if key not in known:
+                raise ValueError(f"Unknown parameter: {key}")
+            setattr(self, "_" + key, value)
+        return self
+    
+    def _make_terminal(self, sub_y, node):
+        # значения листа наиболее часто встречающийся класс
+        node["type"] = "terminal"
+        node["class"] = Counter(sub_y).most_common(1)[0][0]
 
-    def _fit_node(self, sub_X, sub_y, node):
+    def _fit_node(self, sub_X, sub_y, node, depth=0):
         if np.all(sub_y == sub_y[0]):
             node["type"] = "terminal"
             node["class"] = sub_y[0]
+            return
+        
+        if self._max_depth is not None and depth >= self._max_depth:
+            self._make_terminal(sub_y, node)
+            return
+        if self._min_samples_split is not None and sub_y.shape[0] < self._min_samples_split:
+            self._make_terminal(sub_y, node)
             return
 
         feature_best, threshold_best, gini_best, split = None, None, None, None
@@ -106,6 +134,16 @@ class DecisionTree:
             _, _, threshold, gini = find_best_split(feature_vector, sub_y)
             if threshold is None:
                 continue
+            
+            if gini is None:
+                continue
+            
+            candidate_split = feature_vector < threshold
+            
+            if self._min_samples_leaf is not None:
+                n_left = int(candidate_split.sum())
+                if (n_left < self._min_samples_leaf or sub_y.shape[0] - n_left < self._min_samples_leaf):
+                    continue
 
             if gini_best is None or gini > gini_best:
                 feature_best = feature
@@ -134,8 +172,8 @@ class DecisionTree:
         else:
             raise ValueError
         node["left_child"], node["right_child"] = {}, {}
-        self._fit_node(sub_X[split], sub_y[split], node["left_child"])
-        self._fit_node(sub_X[np.logical_not(split)], sub_y[np.logical_not(split)], node["right_child"])
+        self._fit_node(sub_X[split], sub_y[split], node["left_child"], depth + 1)
+        self._fit_node(sub_X[np.logical_not(split)], sub_y[np.logical_not(split)], node["right_child"], depth + 1)
 
     def _predict_node(self, x, node):
         if node["type"] == "terminal":
